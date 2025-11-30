@@ -1,0 +1,61 @@
+/* src/renderer/src/index.css (Súper Limpio) */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --color-fondo: #f0f2f5;
+  --color-surface: #ffffff;
+  --color-primario: #007bff;
+  --color-primario-hover: #0056b3;
+  --color-texto: #333;
+  --color-error: #f44336;
+  --color-exito: #4caf50;
+  --color-info: #2196f3;
+  --color-borde: #d1d5db;
+}
+
+/* --- ESTILOS DE IMPRESIÓN --- */
+
+/* Oculta el contenedor de tickets en la pantalla normal */
+#contenedor-impresion {
+  display: none;
+}
+
+@media print {
+  /* Oculta la app principal al imprimir */
+  #app-principal {
+    display: none !important;
+  }
+
+  /* Muestra solo el contenedor de tickets al imprimir */
+  #contenedor-impresion {
+    display: block !important;
+  }
+
+  .ticket-impresion {
+    display: block !important;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 10px;
+    color: #000;
+    width: 280px; /* Ancho de ticket térmico (80mm) */
+    padding: 10px;
+    box-sizing: border-box;
+  }
+  .ticket-impresion h3 {
+    text-align: center;
+    margin: 5px 0;
+  }
+  .ticket-impresion p {
+    margin: 3px 0;
+  }
+  .ticket-impresion .total {
+    font-weight: bold;
+    font-size: 14px;
+    margin-top: 10px;
+    border-top: 1px dashed #000;
+    padding-top: 5px;
+  }
+}

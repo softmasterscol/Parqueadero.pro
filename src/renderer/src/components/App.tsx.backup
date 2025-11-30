@@ -1,0 +1,352 @@
+/* eslint-disable prettier/prettier */
+import { useState, useEffect, JSX, useCallback } from 'react'
+import { Layout, Menu, message, theme, Button, Space, Tag, Typography } from 'antd'
+// TEMPORARILY DISABLED - UX Features causing blank screen
+// import { ThemeProvider, useTheme } from '../contexts/ThemeContext'
+// import { NotificationProvider } from '../contexts/NotificationContext'
+// import { useKeyboardShortcuts, KeyboardShortcut } from '../hooks/useKeyboardShortcuts'
+// import ShortcutsHelp from './ShortcutsHelp'
+import AuditLog from './AuditLog'
+import {
+  CarOutlined,
+  DollarOutlined,
+  LineChartOutlined,
+  DesktopOutlined,
+  SettingOutlined,
+  UserOutlined,
+  LogoutOutlined,
+  DashboardOutlined,
+  ExportOutlined,
+  FileTextOutlined,
+  PrinterOutlined,
+  PlusOutlined,
+  SafetyCertificateOutlined,
+  BulbOutlined,
+  BulbFilled
+} from '@ant-design/icons'
+
+import Dashboard from './Dashboard'
+import EntryForm from './EntryForm'
+import ExitForm from './ExitForm'
+import Reports from './Reports'
+import Settings from './Settings'
+import { UserManagement } from './UserManagement'
+import { Login } from './Login'
+import { CashControl } from './CashControl'
+import VehicleSearch from './VehicleSearch'
+import { ReciboSalidaImprimir, TicketEntradaImprimir } from './Ticket'
+import { CobroExitoso, RegistroExitoso, ConfiguracionItem, Usuario } from '../../../shared/types'
+
+const { Sider, Content, Header } = Layout
+const { Title } = Typography
+
+function AppContent(): JSX.Element {
+  const [vista, setVista] = useState('dashboard')
+  const [messageApi, contextHolder] = message.useMessage()
+  const [reciboSalidaData, setReciboSalidaData] = useState<CobroExitoso | null>(null)
+  const [ticketEntradaData, setTicketEntradaData] = useState<RegistroExitoso | null>(null)
+  const [configuracion, setConfiguracion] = useState<Record<string, string>>({})
+  const [collapsed, setCollapsed] = useState(false)
+  const { theme: currentTheme, toggleTheme } = useTheme()
+
+  const cargarConfiguracion = useCallback(() => {
+    window.api
+      .getConfiguracion()
+      .then((configItems) => {
+        const configObj = configItems.reduce((acc: Record<string, string>, item: ConfiguracionItem) => {
+          acc[item.key] = item.value
+          return acc
+        }, {} as Record<string, string>)
+        setConfiguracion(configObj)
+      })
+      .catch((err) => messageApi.error(`Error al cargar config: ${err.message}`))
+  }, [messageApi])
+
+  useEffect(() => {
+    cargarConfiguracion()
+
+    window.api.onImpresionFinalizada(() => {
+      setReciboSalidaData(null)
+      setTicketEntradaData(null)
+    })
+  }, [cargarConfiguracion])
+
+  useEffect(() => {
+    const handlePrint = async () => {
+      if (reciboSalidaData) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        await window.api.imprimirRecibo()
+      }
+    }
+    handlePrint()
+  }, [reciboSalidaData])
+
+  useEffect(() => {
+    const handlePrint = async () => {
+      if (ticketEntradaData) {
+        await new Promise((resolve) => setTimeout(resolve, 100))
+        await window.api.imprimirRecibo()
+      }
+    }
+    handlePrint()
+  }, [ticketEntradaData])
+  const [selectedKey, setSelectedKey] = useState('1')
+  const [user, setUser] = useState<Usuario | null>(null)
+  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false)
+
+  const {
+    token: { colorBgContainer, borderRadiusLG }
+  } = theme.useToken()
+
+  // Definir atajos de teclado (antes del conditional return)
+  const isAdmin = user?.role === 'ADMIN'
+
+  const shortcuts: KeyboardShortcut[] = [
+    {
+      key: 'F1',
+      action: () => setSelectedKey('2'),
+      description: 'Ir a Ingreso de Vehículo',
+      category: 'Navegación'
+    },
+    {
+      key: 'F2',
+      action: () => setSelectedKey('3'),
+      description: 'Ir a Salida de Vehículo',
+      category: 'Navegación'
+    },
+    {
+      key: 'F3',
+      action: () => setSelectedKey('6'),
+      description: 'Ir a Buscar Vehículo',
+      category: 'Navegación'
+    },
+    {
+      key: 'F4',
+      action: () => {
+        if (isAdmin) setSelectedKey('4')
+      },
+      description: 'Ir a Reportes (Solo Admin)',
+      category: 'Navegación'
+    },
+    {
+      key: 'F5',
+      action: () => setSelectedKey('1'),
+      description: 'Ir a Dashboard',
+      category: 'Navegación'
+    },
+    {
+      key: 'F12',
+      action: () => setShowShortcutsHelp(true),
+      description: 'Mostrar ayuda de atajos',
+      category: 'Ayuda'
+    },
+    {
+      key: '?',
+      shift: true,
+      action: () => setShowShortcutsHelp(true),
+      description: 'Mostrar ayuda de atajos',
+      category: 'Ayuda'
+    },
+    {
+      key: 'Escape',
+      action: () => setShowShortcutsHelp(false),
+      description: 'Cerrar modales',
+      category: 'General'
+    }
+  ]
+
+  // Activar atajos de teclado (siempre se llama, pero solo activo si hay user)
+  useKeyboardShortcuts(shortcuts, !!user)
+
+  // Check if user is already logged in (optional: persist session)
+  // For now, we start with login screen every time
+
+  const handleLoginSuccess = (loggedInUser: Usuario) => {
+    setUser(loggedInUser)
+    setSelectedKey('1') // Reset to dashboard
+  }
+
+  const handleLogout = () => {
+    setUser(null)
+    setSelectedKey('1')
+  }
+
+  if (!user) {
+    return <Login onLoginSuccess={handleLoginSuccess} />
+  }
+
+  const menuItems = [
+    {
+      key: '1',
+      icon: <DashboardOutlined />,
+      label: 'Dashboard'
+    },
+    {
+      key: '2',
+      icon: <CarOutlined />,
+      label: 'Ingreso Vehículo'
+    },
+    {
+      key: '3',
+      icon: <ExportOutlined />,
+      label: 'Salida de Vehículo'
+    },
+    {
+      key: '6',
+      icon: <FileTextOutlined />,
+      label: 'Buscar Vehículo'
+    },
+    {
+      key: '8',
+      icon: <DollarOutlined />,
+      label: 'Control de Caja'
+    },
+    // Only show Reports and Settings to Admin
+    ...(isAdmin
+      ? [
+        {
+          key: '4',
+          icon: <LineChartOutlined />,
+          label: 'Reportes'
+        },
+        {
+          key: '5',
+          icon: <SettingOutlined />,
+          label: 'Configuración'
+        },
+        {
+          key: '7',
+          icon: <UserOutlined />,
+          label: 'Usuarios'
+        },
+        {
+          key: '9',
+          icon: <SafetyCertificateOutlined />,
+          label: 'Auditoría'
+        }
+      ]
+      : [])
+  ]
+
+  const renderContent = () => {
+    switch (selectedKey) {
+      case '1':
+        return <Dashboard />
+      case '2':
+        return (
+          <EntryForm
+            user={user}
+            onSuccess={() => {
+              // Optional: refresh dashboard or show notification
+            }}
+            onReset={() => { }}
+          />
+        )
+      case '3':
+        return <ExitForm user={user} onSuccess={() => { }} onReset={() => { }} />
+      case '4':
+        return isAdmin ? <Reports /> : <div>Acceso Denegado</div>
+      case '5':
+        return isAdmin ? <Settings onConfigChange={() => { }} /> : <div>Acceso Denegado</div>
+      case '6':
+        return <VehicleSearch />
+      case '7':
+        return isAdmin ? <UserManagement /> : <div>Acceso Denegado</div>
+      case '8':
+        return <CashControl user={user} />
+      case '9':
+        return isAdmin ? <AuditLog /> : <div>Acceso Denegado</div>
+      default:
+        return <Dashboard />
+    }
+  }
+
+  return (
+    <>
+      <ShortcutsHelp
+        visible={showShortcutsHelp}
+        onClose={() => setShowShortcutsHelp(false)}
+        shortcuts={shortcuts}
+      />
+      <Layout style={{ minHeight: '100vh' }}>
+        <Sider collapsible collapsed={collapsed} onCollapse={(value) => setCollapsed(value)}>
+          <div
+            style={{
+              height: 32,
+              margin: 16,
+              background: 'rgba(255, 255, 255, 0.2)',
+              borderRadius: 6
+            }}
+          />
+          <Menu
+            theme="dark"
+            defaultSelectedKeys={['1']}
+            mode="inline"
+            items={menuItems}
+            selectedKeys={[selectedKey]}
+            onClick={(e) => setSelectedKey(e.key)}
+          />
+        </Sider>
+        <Layout>
+          <Header
+            style={{
+              padding: '0 24px',
+              background: colorBgContainer,
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}
+          >
+            <Title level={4} style={{ margin: 0 }}>
+              Softmasters Parking Pro
+            </Title>
+            <Space>
+              <Button
+                type="text"
+                icon={currentTheme === 'dark' ? <BulbFilled /> : <BulbOutlined />}
+                onClick={toggleTheme}
+                title={currentTheme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              >
+                {currentTheme === 'dark' ? 'Modo Claro' : 'Modo Oscuro'}
+              </Button>
+              <Tag icon={<UserOutlined />} color={isAdmin ? 'gold' : 'blue'}>
+                {user.nombre} ({user.role})
+              </Tag>
+              <Button type="text" icon={<LogoutOutlined />} onClick={handleLogout} danger>
+                Salir
+              </Button>
+            </Space>
+          </Header>
+          <Content style={{ margin: '0 16px' }}>
+            <div
+              style={{
+                padding: 24,
+                minHeight: 360,
+                background: colorBgContainer,
+                borderRadius: borderRadiusLG,
+                marginTop: 16
+              }}
+            >
+              {renderContent()}
+            </div>
+          </Content>
+          <Layout.Footer style={{ textAlign: 'center' }}>
+            Softmasters Parking Pro ©{new Date().getFullYear()} Created by Softmasters Colombia
+          </Layout.Footer>
+        </Layout>
+      </Layout>
+    </>
+  )
+}
+
+function App(): JSX.Element {
+  return (
+    <ThemeProvider>
+      <NotificationProvider>
+        <AppContent />
+      </NotificationProvider>
+    </ThemeProvider>
+  )
+}
+
+export default App

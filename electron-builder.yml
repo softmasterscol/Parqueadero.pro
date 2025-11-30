@@ -1,0 +1,74 @@
+appId: com.softmasters.parkingpro
+productName: Softmasters Parking Pro
+copyright: © 2025 Softmasters - Ingeniero Jorge Rincón
+directories:
+  buildResources: build
+  output: dist
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
+  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!.gemini/*'
+asarUnpack:
+  - resources/**
+  - node_modules/sqlite3/**
+  - node_modules/bcrypt/**
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  executableName: SoftmastersParkingPro
+  requestedExecutionLevel: requireAdministrator
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: ${productName}-${version}-Setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  menuCategory: true
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  deleteAppDataOnUninstall: false
+  displayLanguageSelector: false
+  language: 1034
+  perMachine: false
+  allowElevation: true
+  runAfterFinish: true
+  include: build/installer.nsh
+mac:
+  target:
+    - dmg
+  icon: build/icon.icns
+  category: public.app-category.business
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    - NSCameraUsageDescription: Application requests access to the device's camera.
+    - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
+    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
+    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+  notarize: false
+dmg:
+  artifactName: ${productName}-${version}.${ext}
+  title: ${productName} ${version}
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icon.png
+  maintainer: Softmasters
+  category: Office
+  synopsis: Sistema de Gestión de Parqueadero
+  description: Sistema profesional para la gestión integral de parqueaderos
+appImage:
+  artifactName: ${productName}-${version}.${ext}
+npmRebuild: true
+publish: null
+compression: normal

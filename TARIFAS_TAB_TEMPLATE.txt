@@ -1,0 +1,298 @@
+// This file will be integrated into Settings.tsx as a new tab
+
+// New Tab content for "Tarifas Especiales"
+// State needed (already added to Settings.tsx):
+// - tarifasEspeciales, setTarifasEspeciales
+// - isModalTarifaEspecialOpen, setIsModalTarifaEspecialOpen
+// - editingTarifaEspecial, setEditingTarifaEspecial
+// - formTarifaEspecial
+// - fraccionMinutos, setFraccionMinutos
+
+// Handlers to add before render:
+const handleGuardarFraccion = async () => {
+  try {
+    await window.api.updateConfiguracion({ key: 'fraccion_minutos', value: fraccionMinutos.toString() })
+    messageApi.success('Configuración de redondeo guardada')
+  } catch (err: unknown) {
+    const error = err as Error
+    messageApi.error(`Error: ${error.message}`)
+  }
+}
+
+const handleGuardarCortesia = async (tipoId: number, minutos: number) => {
+  try {
+    const tipo = tiposVehiculo.find(t => t.id === tipoId)
+    if (!tipo) return
+    
+    await window.api.updateTipoVehiculo({ ...tipo, tiempo_cortesia_minutos: minutos })
+    messageApi.success('Tiempo de cortesía actualizado')
+    cargarDatos()
+  } catch (err: unknown) {
+    const error = err as Error
+    messageApi.error(`Error: ${error.message}`)
+  }
+}
+
+const handleOpenModalTarifaEspecial = (tarifa: TarifaEspecial | null) => {
+  setEditingTarifaEspecial(tarifa)
+  formTarifaEspecial.resetFields()
+  if (tarifa) {
+   formTarifaEspecial.setFieldsValue(tarifa)
+  }
+  setIsModalTarifaEspecialOpen(true)
+}
+
+const handleSaveTarifaEspecial = async (values: any) => {
+  try {
+    messageApi.loading({ content: 'Guardando...', key: 'tarifaEsp' })
+    const promise = editingTarifaEspecial
+      ? window.api.updateTarifaEspecial({ ...editingTarifaEspecial, ...values })
+      : window.api.createTarifaEspecial(values)
+
+    await promise
+    messageApi.success({ content: 'Tarifa especial guardada', key: 'tarifaEsp' })
+    setIsModalTarifaEspecialOpen(false)
+    setEditingTarifaEspecial(null)
+    cargarDatos()
+  } catch (err: unknown) {
+    const error = err as Error
+    messageApi.error({ content: `Error: ${error.message}`, key: 'tarifaEsp' })
+  }
+}
+
+const handleDeleteTarifaEspecial = async (id: number) => {
+  try {
+    await window.api.deleteTarifaEspecial(id)
+    messageApi.success('Tarifa especial eliminada')
+    cargarDatos()
+  } catch (err: unknown) {
+    const error = err as Error
+    messageApi.error(`Error: ${error.message}`)
+  }
+}
+
+const handleToggleTarifaEspecial = async (id: number, activo: boolean) => {
+  try {
+    await window.api.toggleTarifaEspecial(id, activo)
+    messageApi.success('Estado actualizado')
+    cargarDatos()
+  } catch (err: unknown) {
+    const error = err as Error
+    messageApi.error(`Error: ${error.message}`)
+  }
+}
+
+// Tab content JSX:
+{
+  key: '4',
+  label: (
+    <span>
+      <PercentageOutlined />
+      Tarifas Especiales
+    </span>
+  ),
+  children: (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      {/* Fracción de Redondeo */}
+      <Card title="Redondeo por Fracciones">
+        <Row gutter={16} align="middle">
+          <Col span={16}>
+            <Radio.Group value={fraccionMinutos} onChange={(e) => setFraccionMinutos(e.target.value)}>
+              <Radio value={0}>Sin redondeo</Radio>
+              <Radio value={15}>Cada 15 minutos</Radio>
+              <Radio value={30}>Cada 30 minutos</Radio>
+              <Radio value={60}>Cada hora</Radio>
+            </Radio.Group>
+          </Col>
+          <Col span={8}>
+            <Button type="primary" onClick={handleGuardarFraccion}>
+              Guardar
+            </Button>
+          </Col>
+        </Row>
+      </Card>
+
+      {/* Tiempo de Cortesía */}
+      <Card title="Tiempo de Cortesía por Tipo de Vehículo">
+        <Space direction="vertical" style={{ width: '100%' }}>
+          {tiposVehiculo.map((tipo) => (
+            <Row key={tipo.id} gutter={16} align="middle">
+              <Col span={8}>
+                <strong>{tipo.nombre}:</strong>
+              </Col>
+              <Col span={10}>
+                <InputNumber
+                  min={0}
+                  max={120}
+                  value={tipo.tiempo_cortesia_minutos || 0}
+                  onChange={(value) => handleGuardarCortesia(tipo.id, value || 0)}
+                  addonAfter="min"
+                  style={{ width: '100%' }}
+                />
+              </Col>
+              <Col span={6}>
+                <span style={{ fontSize: '0.85em', color: '#666' }}>
+                  (Primeros {tipo.tiempo_cortesia_minutos || 0} min gratis)
+                </span>
+              </Col>
+            </Row>
+          ))}
+        </Space>
+      </Card>
+
+      {/* Tarifas Diferenciadas */}
+      <Card
+        title="Tarifas Diferenciadas"
+        extra={
+          <Button icon={<PlusOutlined />} type="primary" onClick={() => handleOpenModalTarifaEspecial(null)}>
+            Crear Tarifa
+          </Button>
+        }
+      >
+        <Table
+          columns={[
+            { title: 'Nombre', dataIndex: 'nombre', key: 'nombre' },
+            {
+              title: 'Tipo Vehículo',
+              dataIndex: 'tipo_vehiculo_id',
+              key: 'tipo',
+              render: (id: number) => tiposVehiculo.find(t => t.id === id)?.nombre || 'N/A'
+            },
+            {
+              title: 'Día',
+              dataIndex: 'dia_semana',
+              key: 'dia',
+              render: (dia: number | null) => {
+                if (dia === null) return 'Todos'
+                const dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+                return dias[dia]
+              }
+            },
+            {
+              title: 'Horario',
+              key: 'horario',
+              render: (_: any, record: TarifaEspecial) => {
+                if (!record.hora_inicio && !record.hora_fin) return 'Todo el día'
+                return `${record.hora_inicio || '00:00'} - ${record.hora_fin || '23:59'}`
+              }
+            },
+            {
+              title: 'Ajuste',
+              dataIndex: 'multiplicador',
+              key: 'mult',
+              render: (mult: number) => {
+                const porcentaje = ((mult - 1) * 100).toFixed(0)
+                const color = mult > 1 ? 'red' : 'green'
+                return <Tag color={color}>{porcentaje > 0 ? `+${porcentaje}%` : `${porcentaje}%`}</Tag>
+              }
+            },
+            {
+              title: 'Estado',
+              dataIndex: 'activo',
+              key: 'activo',
+              render: (activo: boolean, record: TarifaEspecial) => (
+                <Switch
+                  checked={activo}
+                  onChange={(checked) => handleToggleTarifaEspecial(record.id!, checked)}
+                />
+              )
+            },
+            {
+              title: 'Acciones',
+              key: 'acciones',
+              render: (_: any, record: TarifaEspecial) => (
+                <Space>
+                  <Button icon={<EditOutlined />} size="small" onClick={() => handleOpenModalTarifaEspecial(record)}>
+                    Editar
+                  </Button>
+                  <Popconfirm
+                    title="¿Eliminar esta tarifa?"
+                    onConfirm={() => handleDeleteTarifaEspecial(record.id!)}
+                    okText="Sí"
+                    cancelText="No"
+                  >
+                    <Button icon={<DeleteOutlined />} size="small" danger>
+                      Eliminar
+                    </Button>
+                  </Popconfirm>
+                </Space>
+              )
+            }
+          ]}
+          dataSource={tarifasEspeciales}
+          rowKey="id"
+          pagination={false}
+        />
+      </Card>
+    </Space>
+  )
+}
+
+// Modal for creating/editing special rates:
+<Modal
+  title={editingTarifaEspecial ? 'Editar Tarifa Especial' : 'Crear Tarifa Especial'}
+  open={isModalTarifaEspecialOpen}
+  onCancel={() => setIsModalTarifaEspecialOpen(false)}
+  footer={null}
+  width={600}
+>
+  <Form form={formTarifaEspecial} layout="vertical" onFinish={handleSaveTarifaEspecial}>
+    <Form.Item name="nombre" label="Nombre" rules={[{ required: true }]}>
+      <Input placeholder="Ej: Nocturna, Fin de Semana" />
+    </Form.Item>
+
+    <Form.Item name="tipo_vehiculo_id" label="Tipo de Vehículo" rules={[{ required: true }]}>
+      <Select>
+        {tiposVehiculo.map(t => (
+          <Select.Option key={t.id} value={t.id}>{t.nombre}</Select.Option>
+        ))}
+      </Select>
+    </Form.Item>
+
+    <Form.Item name="dia_semana" label="Día de la Semana">
+      <Select allowClear placeholder="Todos los días">
+        <Select.Option value={null}>Todos</Select.Option>
+        <Select.Option value={0}>Domingo</Select.Option>
+        <Select.Option value={1}>Lunes</Select.Option>
+        <Select.Option value={2}>Martes</Select.Option>
+        <Select.Option value={3}>Miércoles</Select.Option>
+        <Select.Option value={4}>Jueves</Select.Option>
+        <Select.Option value={5}>Viernes</Select.Option>
+        <Select.Option value={6}>Sábado</Select.Option>
+      </Select>
+    </Form.Item>
+
+    <Row gutter={16}>
+      <Col span={12}>
+        <Form.Item name="hora_inicio" label="Hora Inicio">
+          <Input placeholder="HH:MM (ej: 22:00)" />
+        </Form.Item>
+      </Col>
+      <Col span={12}>
+        <Form.Item name="hora_fin" label="Hora Fin">
+          <Input placeholder="HH:MM (ej: 06:00)" />
+        </Form.Item>
+      </Col>
+    </Row>
+
+    <Form.Item name="multiplicador" label="Multiplicador de Tarifa" rules={[{ required: true }]} initialValue={1}>
+      <InputNumber
+        min={0.1}
+        max={5}
+        step={0.1}
+        style={{ width: '100%' }}
+        addonAfter={
+          formTarifaEspecial.getFieldValue('multiplicador')
+            ? `${((formTarifaEspecial.getFieldValue('multiplicador') - 1) * 100).toFixed(0)}%`
+            : '0%'
+        }
+      />
+    </Form.Item>
+
+    <Form.Item>
+      <Button type="primary" htmlType="submit" block>
+        Guardar
+      </Button>
+    </Form.Item>
+  </Form>
+</Modal>

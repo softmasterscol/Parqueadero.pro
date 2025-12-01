@@ -640,6 +640,146 @@ async function initializeApp() {
         })
       })
 
+      // --- Reportes de Ventas Diarias y Mensuales ---
+      ipcMain.handle('get-ventas-diarias', async (_event, fecha: string) => {
+        return new Promise((resolve, reject) => {
+          const start = `${fecha} 00:00:00`
+          const end = `${fecha} 23:59:59`
+
+          // Get all paid records for the day
+          const registrosQuery = `
+            SELECT 
+              R.id, 
+              R.placa, 
+              T.nombre as tipo_nombre, 
+              R.hora_entrada, 
+              R.hora_salida, 
+              R.total_pagado, 
+              R.estado,
+              R.tipo_vehiculo_id
+            FROM Registros R
+            JOIN TipoVehiculo T ON R.tipo_vehiculo_id = T.id
+            WHERE R.hora_salida >= ? AND R.hora_salida <= ?
+            AND R.estado = 'PAGADO'
+            ORDER BY R.hora_salida DESC
+          `
+
+          // Get breakdown by vehicle type
+          const desgloseTipoQuery = `
+            SELECT 
+              T.nombre as tipo,
+              COUNT(*) as cantidad,
+              SUM(R.total_pagado) as total
+            FROM Registros R
+            JOIN TipoVehiculo T ON R.tipo_vehiculo_id = T.id
+            WHERE R.hora_salida >= ? AND R.hora_salida <= ?
+            AND R.estado = 'PAGADO'
+            GROUP BY T.nombre
+          `
+
+          db.all(registrosQuery, [start, end], (err, registros: any[]) => {
+            if (err) return reject(err)
+
+            db.all(desgloseTipoQuery, [start, end], (err, desglose: any[]) => {
+              if (err) return reject(err)
+
+              const totalRecaudado = registros.reduce((sum, r) => sum + (r.total_pagado || 0), 0)
+              const cantidadVehiculos = registros.length
+
+              resolve({
+                fecha,
+                registros,
+                totalRecaudado,
+                cantidadVehiculos,
+                desglosePorTipo: desglose || []
+              })
+            })
+          })
+        })
+      })
+
+      ipcMain.handle('get-ventas-mensuales', async (_event, año: number, mes: number) => {
+        return new Promise((resolve, reject) => {
+          // Format: YYYY-MM
+          const mesStr = `${año}-${mes.toString().padStart(2, '0')}`
+          const start = `${mesStr}-01 00:00:00`
+          
+          // Calculate last day of month
+          const lastDay = new Date(año, mes, 0).getDate()
+          const end = `${mesStr}-${lastDay} 23:59:59`
+
+          // Get all paid records for the month
+          const registrosQuery = `
+            SELECT 
+              R.id, 
+              R.placa, 
+              T.nombre as tipo_nombre, 
+              R.hora_entrada, 
+              R.hora_salida, 
+              R.total_pagado, 
+              R.estado,
+              R.tipo_vehiculo_id
+            FROM Registros R
+            JOIN TipoVehiculo T ON R.tipo_vehiculo_id = T.id
+            WHERE R.hora_salida >= ? AND R.hora_salida <= ?
+            AND R.estado = 'PAGADO'
+            ORDER BY R.hora_salida DESC
+          `
+
+          // Get breakdown by day
+          const desgloseDiaQuery = `
+            SELECT 
+              date(hora_salida) as dia,
+              COUNT(*) as cantidad,
+              SUM(total_pagado) as total
+            FROM Registros
+            WHERE hora_salida >= ? AND hora_salida <= ?
+            AND estado = 'PAGADO'
+            GROUP BY dia
+            ORDER BY dia
+          `
+
+          // Get breakdown by vehicle type
+          const desgloseTipoQuery = `
+            SELECT 
+              T.nombre as tipo,
+              COUNT(*) as cantidad,
+              SUM(R.total_pagado) as total
+            FROM Registros R
+            JOIN TipoVehiculo T ON R.tipo_vehiculo_id = T.id
+            WHERE R.hora_salida >= ? AND R.hora_salida <= ?
+            AND R.estado = 'PAGADO'
+            GROUP BY T.nombre
+          `
+
+          db.all(registrosQuery, [start, end], (err, registros: any[]) => {
+            if (err) return reject(err)
+
+            db.all(desgloseDiaQuery, [start, end], (err, desgloseDia: any[]) => {
+              if (err) return reject(err)
+
+              db.all(desgloseTipoQuery, [start, end], (err, desgloseTipo: any[]) => {
+                if (err) return reject(err)
+
+                const totalRecaudado = registros.reduce((sum, r) => sum + (r.total_pagado || 0), 0)
+                const cantidadVehiculos = registros.length
+
+                resolve({
+                  año,
+                  mes,
+                  registros,
+                  totalRecaudado,
+                  cantidadVehiculos,
+                  desglosePorDia: desgloseDia || [],
+                  desglosePorTipo: desgloseTipo || []
+                })
+              })
+            })
+          })
+        })
+      })
+
+
       ipcMain.handle('get-advanced-stats', async () => {
         return new Promise(async (resolve, reject) => {
           try {
@@ -1333,6 +1473,225 @@ async function initializeApp() {
           return { success: false, message: (err as Error).message, filePath: '' }
         }
       })
+
+      // --- Exportar Reportes de Ventas ---
+      ipcMain.handle('exportar-ventas-excel', async (_event, datos: any, tipo: string, fecha: string) => {
+        try {
+          const { registros, totalRecaudado, cantidadVehiculos, desglosePorTipo, desglosePorDia } = datos
+
+          // Create workbook
+          const wb = xlsx.utils.book_new()
+
+          // Summary sheet
+          const summaryData = [
+            ['REPORTE DE VENTAS'],
+            ['Tipo:', tipo === 'diario' ? 'Diario' : 'Mensual'],
+            ['Fecha:', fecha],
+            [''],
+            ['RESUMEN'],
+            ['Total Recaudado:', `$${totalRecaudado.toLocaleString()}`],
+            ['Cantidad de Vehículos:', cantidadVehiculos],
+            ['Promedio por Vehículo:', cantidadVehiculos > 0 ? `$${(totalRecaudado / cantidadVehiculos).toFixed(2)}` : '$0'],
+            [''],
+            ['DESGLOSE POR TIPO DE VEHÍCULO']
+          ]
+
+          // Add breakdown by type
+          summaryData.push(['Tipo', 'Cantidad', 'Total'])
+          desglosePorTipo.forEach((item: any) => {
+            summaryData.push([item.tipo, item.cantidad, `$${item.total.toLocaleString()}`])
+          })
+
+          // Add breakdown by day for monthly reports
+          if (tipo === 'mensual' && desglosePorDia) {
+            summaryData.push([''])
+            summaryData.push(['DESGLOSE POR DÍA'])
+            summaryData.push(['Día', 'Cantidad', 'Total'])
+            desglosePorDia.forEach((item: any) => {
+              summaryData.push([item.dia, item.cantidad, `$${item.total.toLocaleString()}`])
+            })
+          }
+
+          const wsSummary = xlsx.utils.aoa_to_sheet(summaryData)
+          xlsx.utils.book_append_sheet(wb, wsSummary, 'Resumen')
+
+          // Details sheet
+          const detailsData = registros.map((r: any) => ({
+            ID: r.id,
+            Placa: r.placa,
+            Tipo: r.tipo_nombre,
+            Entrada: new Date(r.hora_entrada).toLocaleString(),
+            Salida: r.hora_salida ? new Date(r.hora_salida).toLocaleString() : '',
+            Total: r.total_pagado
+          }))
+
+          const wsDetails = xlsx.utils.json_to_sheet(detailsData)
+          const wscols = [
+            { wch: 10 }, // ID
+            { wch: 15 }, // Placa
+            { wch: 15 }, // Tipo
+            { wch: 20 }, // Entrada
+            { wch: 20 }, // Salida
+            { wch: 10 }  // Total
+          ]
+          wsDetails['!cols'] = wscols
+          xlsx.utils.book_append_sheet(wb, wsDetails, 'Detalle')
+
+          const fileName = `ventas_${tipo}_${fecha.replace(/[/:]/g, '-')}.xlsx`
+          const filePath = path.join(getDownloadsPath(), fileName)
+          xlsx.writeFile(wb, filePath)
+
+          shell.openPath(filePath)
+          return { success: true, message: `Reporte guardado en ${filePath}`, filePath }
+        } catch (err) {
+          console.error(err)
+          return { success: false, message: (err as Error).message, filePath: '' }
+        }
+      })
+
+      ipcMain.handle('exportar-ventas-pdf', async (_event, datos: any, tipo: string, fecha: string) => {
+        const fileName = `ventas_${tipo}_${fecha.replace(/[/:]/g, '-')}.pdf`
+        const filePath = path.join(getDownloadsPath(), fileName)
+        
+        try {
+          const { registros, totalRecaudado, cantidadVehiculos, desglosePorTipo, desglosePorDia } = datos
+
+          // Fetch config
+          const configRows = await new Promise<any[]>((resolve, reject) => {
+            db.all('SELECT * FROM Configuracion', (err, rows) => {
+              if (err) reject(err)
+              else resolve(rows)
+            })
+          })
+          const config = configRows.reduce((acc, item) => {
+            acc[item.key] = item.value
+            return acc
+          }, {} as Record<string, string>)
+
+          const doc = new PDFDocument({ margin: 30, size: 'A4' })
+          const writeStream = fs.createWriteStream(filePath)
+          doc.pipe(writeStream)
+
+          // Add Logo
+          if (config.logo_path) {
+            try {
+              const logoPath = config.logo_path.replace('file://', '')
+              if (fs.existsSync(logoPath)) {
+                doc.image(logoPath, 30, 30, { width: 80 })
+              }
+            } catch (e) {
+              console.error('Error loading logo for PDF:', e)
+            }
+          }
+
+          // Header
+          doc.font('Helvetica-Bold').fontSize(16).text(config.nombre_parqueadero || 'Parking System', { align: 'center' })
+          doc.fontSize(9).font('Helvetica').text(`NIT: ${config.nit_rut || 'N/A'}`, { align: 'center' })
+          doc.text(`Tel: ${config.telefono || 'N/A'}`, { align: 'center' })
+          doc.text(config.direccion || '', { align: 'center' })
+          doc.moveDown()
+
+          // Title
+          const titulo = tipo === 'diario' ? 'Reporte de Ventas Diarias' : 'Reporte de Ventas Mensuales'
+          doc.fontSize(14).font('Helvetica-Bold').text(titulo, { align: 'center' })
+          doc.fontSize(9).font('Helvetica').text(`Fecha: ${fecha}`, { align: 'center' })
+          doc.text(`Generado: ${new Date().toLocaleString()}`, { align: 'center' })
+          doc.moveDown()
+
+          // Summary
+          doc.fontSize(12).font('Helvetica-Bold').text('RESUMEN')
+          doc.fontSize(10).font('Helvetica')
+          doc.text(`Total Recaudado: $${totalRecaudado.toLocaleString()}`)
+          doc.text(`Cantidad de Vehículos: ${cantidadVehiculos}`)
+          const promedio = cantidadVehiculos > 0 ? (totalRecaudado / cantidadVehiculos).toFixed(2) : '0'
+          doc.text(`Promedio por Vehículo: $${promedio}`)
+          doc.moveDown()
+
+          // Breakdown by type
+          doc.fontSize(11).font('Helvetica-Bold').text('Desglose por Tipo de Vehículo')
+          doc.fontSize(9).font('Helvetica')
+          
+          const tipoHeaders = ['Tipo', 'Cantidad', 'Total']
+          const tipoRows = desglosePorTipo.map((item: any) => [
+            item.tipo,
+            item.cantidad.toString(),
+            `$${item.total.toLocaleString()}`
+          ])
+
+          await doc.table({ headers: tipoHeaders, rows: tipoRows }, {
+            prepareHeader: () => doc.font('Helvetica-Bold').fontSize(8),
+            prepareRow: () => doc.font('Helvetica').fontSize(8),
+            width: 300,
+            padding: 4
+          })
+
+          doc.moveDown()
+
+          // Breakdown by day for monthly reports
+          if (tipo === 'mensual' && desglosePorDia && desglosePorDia.length > 0) {
+            doc.fontSize(11).font('Helvetica-Bold').text('Desglose por Día')
+            doc.fontSize(9).font('Helvetica')
+
+            const diaHeaders = ['Día', 'Cantidad', 'Total']
+            const diaRows = desglosePorDia.slice(0, 31).map((item: any) => [
+              item.dia,
+              item.cantidad.toString(),
+              `$${item.total.toLocaleString()}`
+            ])
+
+            await doc.table({ headers: diaHeaders, rows: diaRows }, {
+              prepareHeader: () => doc.font('Helvetica-Bold').fontSize(8),
+              prepareRow: () => doc.font('Helvetica').fontSize(8),
+              width: 300,
+              padding: 4
+            })
+
+            doc.moveDown()
+          }
+
+          // Details table (limited to first 50 records to avoid huge PDFs)
+          doc.addPage()
+          doc.fontSize(12).font('Helvetica-Bold').text('DETALLE DE TRANSACCIONES', { align: 'center' })
+          doc.moveDown()
+
+          const headers = ['ID', 'Placa', 'Tipo', 'Salida', 'Total']
+          const rows = registros.slice(0, 50).map((r: any) => [
+            r.id.toString(),
+            r.placa,
+            r.tipo_nombre,
+            r.hora_salida ? new Date(r.hora_salida).toLocaleString() : '',
+            r.total_pagado ? `$${r.total_pagado.toLocaleString()}` : ''
+          ])
+
+          await doc.table({ headers, rows }, {
+            prepareHeader: () => doc.font('Helvetica-Bold').fontSize(8),
+            prepareRow: () => doc.font('Helvetica').fontSize(7),
+            width: 535,
+            x: 30,
+            padding: 3,
+            columnSpacing: 3
+          })
+
+          if (registros.length > 50) {
+            doc.moveDown()
+            doc.fontSize(8).font('Helvetica-Oblique')
+              .text(`Mostrando 50 de ${registros.length} registros. Descargue el Excel para ver todos.`, { align: 'center' })
+          }
+
+          doc.end()
+
+          return new Promise((resolve) => {
+            writeStream.on('finish', () => {
+              shell.openPath(filePath)
+              resolve({ success: true, message: `Reporte guardado en ${filePath}`, filePath })
+            })
+          })
+        } catch (err) {
+          console.error(err)
+          return { success: false, message: (err as Error).message, filePath: '' }
+        }
+      })
+
 
       ipcMain.handle('imprimir-recibo', async () => {
         if (!mainWindow) {

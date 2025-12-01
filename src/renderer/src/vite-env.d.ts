@@ -112,6 +112,26 @@ declare global {
       getVehiculosFrecuentes: () => Promise<Array<{ placa: string; visitas: number; ultima_visita: string }>>
       getComparativoMensual: () => Promise<Array<{ mes: string; total: number }>>
 
+      // Sales Reports
+      getVentasDiarias: (fecha: string) => Promise<{
+        fecha: string
+        registros: RegistroCompleto[]
+        totalRecaudado: number
+        cantidadVehiculos: number
+        desglosePorTipo: Array<{ tipo: string; cantidad: number; total: number }>
+      }>
+      getVentasMensuales: (año: number, mes: number) => Promise<{
+        año: number
+        mes: number
+        registros: RegistroCompleto[]
+        totalRecaudado: number
+        cantidadVehiculos: number
+        desglosePorDia: Array<{ dia: string; cantidad: number; total: number }>
+        desglosePorTipo: Array<{ tipo: string; cantidad: number; total: number }>
+      }>
+      exportarVentasExcel: (datos: any, tipo: string, fecha: string) => Promise<{ success: boolean; message: string; filePath: string }>
+      exportarVentasPDF: (datos: any, tipo: string, fecha: string) => Promise<{ success: boolean; message: string; filePath: string }>
+
       // Native Notifications
       showNativeNotification: (title: string, body: string, urgency?: 'normal' | 'critical' | 'low') => Promise<{ success: boolean; error?: string }>
     }

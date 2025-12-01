@@ -88,6 +88,12 @@ const api = {
   getComparativoMensual: () => ipcRenderer.invoke('get-comparativo-mensual'),
   getAdvancedStats: () => ipcRenderer.invoke('get-advanced-stats'),
 
+  // Sales Reports
+  getVentasDiarias: (fecha: string) => ipcRenderer.invoke('get-ventas-diarias', fecha),
+  getVentasMensuales: (año: number, mes: number) => ipcRenderer.invoke('get-ventas-mensuales', año, mes),
+  exportarVentasExcel: (datos: any, tipo: string, fecha: string) => ipcRenderer.invoke('exportar-ventas-excel', datos, tipo, fecha),
+  exportarVentasPDF: (datos: any, tipo: string, fecha: string) => ipcRenderer.invoke('exportar-ventas-pdf', datos, tipo, fecha),
+
   // Auditoría
   getAuditoria: (filtros?: { fechaInicio?: string; fechaFin?: string; usuarioId?: number }) =>
     ipcRenderer.invoke('get-auditoria', filtros),

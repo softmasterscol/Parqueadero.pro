@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { Card, Space, Button, Table, Tag, message, Tabs, DatePicker, Row, Col, Statistic } from 'antd'
-import { ReloadOutlined, FileExcelOutlined, FilePdfOutlined, UserOutlined, ClockCircleOutlined, CarOutlined, BarChartOutlined } from '@ant-design/icons'
+import { ReloadOutlined, FileExcelOutlined, FilePdfOutlined, UserOutlined, ClockCircleOutlined, CarOutlined, BarChartOutlined, DollarOutlined } from '@ant-design/icons'
 import {
   BarChart,
   Bar,
@@ -30,6 +30,14 @@ const Reports = () => {
     dayjs().endOf('month')
   ])
   const [messageApi, contextHolder] = message.useMessage()
+
+  // Sales Reports State
+  const [ventasDiarias, setVentasDiarias] = useState<any>(null)
+  const [ventasMensuales, setVentasMensuales] = useState<any>(null)
+  const [fechaDiaria, setFechaDiaria] = useState<dayjs.Dayjs>(dayjs())
+  const [fechaMensual, setFechaMensual] = useState<dayjs.Dayjs>(dayjs())
+  const [loadingVentas, setLoadingVentas] = useState(false)
+
 
   const cargarDatos = useCallback(async () => {
     setLoading(true)
@@ -96,6 +104,71 @@ const Reports = () => {
       messageApi.error({ content: getErrorMessage(err), key: 'export' })
     }
   }
+
+  // Sales Reports Functions
+  const cargarVentasDiarias = async (fecha: dayjs.Dayjs) => {
+    setLoadingVentas(true)
+    try {
+      const fechaStr = fecha.format('YYYY-MM-DD')
+      const datos = await window.api.getVentasDiarias(fechaStr)
+      setVentasDiarias(datos)
+    } catch (err: unknown) {
+      const error = err as Error
+      messageApi.error(`Error al cargar ventas diarias: ${error.message}`)
+    } finally {
+      setLoadingVentas(false)
+    }
+  }
+
+  const cargarVentasMensuales = async (fecha: dayjs.Dayjs) => {
+    setLoadingVentas(true)
+    try {
+      const año = fecha.year()
+      const mes = fecha.month() + 1
+      const datos = await window.api.getVentasMensuales(año, mes)
+      setVentasMensuales(datos)
+    } catch (err: unknown) {
+      const error = err as Error
+      messageApi.error(`Error al cargar ventas mensuales: ${error.message}`)
+    } finally {
+      setLoadingVentas(false)
+    }
+  }
+
+  const handleExportVentasExcel = async (datos: any, tipo: string, fecha: string) => {
+    messageApi.loading({ content: 'Exportando ventas a Excel...', key: 'exportVentas' })
+    try {
+      const res = await window.api.exportarVentasExcel(datos, tipo, fecha)
+      if (res.success) {
+        messageApi.success({ content: res.message, key: 'exportVentas', duration: 5 })
+      } else {
+        messageApi.error({ content: res.message, key: 'exportVentas' })
+      }
+    } catch (err) {
+      messageApi.error({ content: getErrorMessage(err), key: 'exportVentas' })
+    }
+  }
+
+  const handleExportVentasPDF = async (datos: any, tipo: string, fecha: string) => {
+    messageApi.loading({ content: 'Exportando ventas a PDF...', key: 'exportVentas' })
+    try {
+      const res = await window.api.exportarVentasPDF(datos, tipo, fecha)
+      if (res.success) {
+        messageApi.success({ content: res.message, key: 'exportVentas', duration: 5 })
+      } else {
+        messageApi.error({ content: res.message, key: 'exportVentas' })
+      }
+    } catch (err) {
+      messageApi.error({ content: getErrorMessage(err), key: 'exportVentas' })
+    }
+  }
+
+  // Load initial sales data
+  useEffect(() => {
+    cargarVentasDiarias(fechaDiaria)
+    cargarVentasMensuales(fechaMensual)
+  }, [])
+
 
   const columns = [
     { title: 'Placa', dataIndex: 'placa', key: 'placa' },
@@ -296,6 +369,254 @@ const Reports = () => {
                   Ingresos totales de los últimos 12 meses.
                 </p>
               </div>
+            )
+          },
+          {
+            key: '6',
+            label: (
+              <span>
+                <DollarOutlined /> Ventas Diarias y Mensuales
+              </span>
+            ),
+            children: (
+              <Row gutter={[16, 16]}>
+                {/* Ventas Diarias Section */}
+                <Col span={24}>
+                  <Card title="Ventas Diarias" style={{ marginBottom: 16 }}>
+                    <Space style={{ marginBottom: 16 }}>
+                      <DatePicker
+                        value={fechaDiaria}
+                        onChange={(date) => {
+                          if (date) {
+                            setFechaDiaria(date)
+                            cargarVentasDiarias(date)
+                          }
+                        }}
+                        format="YYYY-MM-DD"
+                        placeholder="Seleccionar fecha"
+                      />
+                      <Button
+                        icon={<FileExcelOutlined />}
+                        onClick={() =>
+                          ventasDiarias &&
+                          handleExportVentasExcel(
+                            ventasDiarias,
+                            'diario',
+                            fechaDiaria.format('YYYY-MM-DD')
+                          )
+                        }
+                        disabled={!ventasDiarias || ventasDiarias.cantidadVehiculos === 0}
+                        style={{ background: '#28a745', color: 'white' }}
+                      >
+                        Exportar Excel
+                      </Button>
+                      <Button
+                        icon={<FilePdfOutlined />}
+                        onClick={() =>
+                          ventasDiarias &&
+                          handleExportVentasPDF(
+                            ventasDiarias,
+                            'diario',
+                            fechaDiaria.format('YYYY-MM-DD')
+                          )
+                        }
+                        disabled={!ventasDiarias || ventasDiarias.cantidadVehiculos === 0}
+                        style={{ background: '#dc3545', color: 'white' }}
+                      >
+                        Exportar PDF
+                      </Button>
+                    </Space>
+
+                    {loadingVentas ? (
+                      <div style={{ textAlign: 'center', padding: 40 }}>Cargando...</div>
+                    ) : ventasDiarias ? (
+                      <>
+                        <Row gutter={16} style={{ marginBottom: 16 }}>
+                          <Col span={8}>
+                            <Statistic
+                              title="Total Recaudado"
+                              value={ventasDiarias.totalRecaudado}
+                              prefix="$"
+                              valueStyle={{ color: '#3f8600' }}
+                            />
+                          </Col>
+                          <Col span={8}>
+                            <Statistic
+                              title="Vehículos Atendidos"
+                              value={ventasDiarias.cantidadVehiculos}
+                            />
+                          </Col>
+                          <Col span={8}>
+                            <Statistic
+                              title="Promedio por Vehículo"
+                              value={
+                                ventasDiarias.cantidadVehiculos > 0
+                                  ? (
+                                    ventasDiarias.totalRecaudado /
+                                    ventasDiarias.cantidadVehiculos
+                                  ).toFixed(2)
+                                  : 0
+                              }
+                              prefix="$"
+                            />
+                          </Col>
+                        </Row>
+
+                        <Table
+                          dataSource={ventasDiarias.desglosePorTipo}
+                          rowKey="tipo"
+                          pagination={false}
+                          columns={[
+                            { title: 'Tipo de Vehículo', dataIndex: 'tipo' },
+                            { title: 'Cantidad', dataIndex: 'cantidad' },
+                            {
+                              title: 'Total',
+                              dataIndex: 'total',
+                              render: (val) => `$${val.toLocaleString()}`
+                            }
+                          ]}
+                        />
+                      </>
+                    ) : (
+                      <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+                        Seleccione una fecha para ver las ventas
+                      </div>
+                    )}
+                  </Card>
+                </Col>
+
+                {/* Ventas Mensuales Section */}
+                <Col span={24}>
+                  <Card title="Ventas Mensuales">
+                    <Space style={{ marginBottom: 16 }}>
+                      <DatePicker
+                        value={fechaMensual}
+                        onChange={(date) => {
+                          if (date) {
+                            setFechaMensual(date)
+                            cargarVentasMensuales(date)
+                          }
+                        }}
+                        picker="month"
+                        format="YYYY-MM"
+                        placeholder="Seleccionar mes"
+                      />
+                      <Button
+                        icon={<FileExcelOutlined />}
+                        onClick={() =>
+                          ventasMensuales &&
+                          handleExportVentasExcel(
+                            ventasMensuales,
+                            'mensual',
+                            fechaMensual.format('YYYY-MM')
+                          )
+                        }
+                        disabled={!ventasMensuales || ventasMensuales.cantidadVehiculos === 0}
+                        style={{ background: '#28a745', color: 'white' }}
+                      >
+                        Exportar Excel
+                      </Button>
+                      <Button
+                        icon={<FilePdfOutlined />}
+                        onClick={() =>
+                          ventasMensuales &&
+                          handleExportVentasPDF(
+                            ventasMensuales,
+                            'mensual',
+                            fechaMensual.format('YYYY-MM')
+                          )
+                        }
+                        disabled={!ventasMensuales || ventasMensuales.cantidadVehiculos === 0}
+                        style={{ background: '#dc3545', color: 'white' }}
+                      >
+                        Exportar PDF
+                      </Button>
+                    </Space>
+
+                    {loadingVentas ? (
+                      <div style={{ textAlign: 'center', padding: 40 }}>Cargando...</div>
+                    ) : ventasMensuales ? (
+                      <>
+                        <Row gutter={16} style={{ marginBottom: 16 }}>
+                          <Col span={6}>
+                            <Statistic
+                              title="Total Recaudado"
+                              value={ventasMensuales.totalRecaudado}
+                              prefix="$"
+                              valueStyle={{ color: '#3f8600' }}
+                            />
+                          </Col>
+                          <Col span={6}>
+                            <Statistic
+                              title="Vehículos Atendidos"
+                              value={ventasMensuales.cantidadVehiculos}
+                            />
+                          </Col>
+                          <Col span={6}>
+                            <Statistic
+                              title="Promedio Diario"
+                              value={
+                                ventasMensuales.desglosePorDia.length > 0
+                                  ? (
+                                    ventasMensuales.totalRecaudado /
+                                    ventasMensuales.desglosePorDia.length
+                                  ).toFixed(2)
+                                  : 0
+                              }
+                              prefix="$"
+                            />
+                          </Col>
+                          <Col span={6}>
+                            <Statistic
+                              title="Día con Más Ingresos"
+                              value={
+                                ventasMensuales.desglosePorDia.length > 0
+                                  ? Math.max(
+                                    ...ventasMensuales.desglosePorDia.map((d: any) => d.total)
+                                  ).toLocaleString()
+                                  : 0
+                              }
+                              prefix="$"
+                            />
+                          </Col>
+                        </Row>
+
+                        <div style={{ height: 300, marginBottom: 16 }}>
+                          <ResponsiveContainer>
+                            <BarChart data={ventasMensuales.desglosePorDia}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="dia" />
+                              <YAxis />
+                              <Tooltip formatter={(value) => `$${Number(value).toLocaleString()}`} />
+                              <Legend />
+                              <Bar dataKey="total" name="Ingresos ($)" fill="#1890ff" />
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+
+                        <Table
+                          dataSource={ventasMensuales.desglosePorTipo}
+                          rowKey="tipo"
+                          pagination={false}
+                          columns={[
+                            { title: 'Tipo de Vehículo', dataIndex: 'tipo' },
+                            { title: 'Cantidad', dataIndex: 'cantidad' },
+                            {
+                              title: 'Total',
+                              dataIndex: 'total',
+                              render: (val) => `$${val.toLocaleString()}`
+                            }
+                          ]}
+                        />
+                      </>
+                    ) : (
+                      <div style={{ textAlign: 'center', padding: 40, color: '#999' }}>
+                        Seleccione un mes para ver las ventas
+                      </div>
+                    )}
+                  </Card>
+                </Col>
+              </Row>
             )
           }
         ]}
